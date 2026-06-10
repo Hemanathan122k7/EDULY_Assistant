@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eduly - Test Page</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            color: white;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 40px;
+            text-align: center;
+            max-width: 600px;
+        }
+        .status {
+            background: rgba(0, 255, 0, 0.2);
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+        .error {
+            background: rgba(255, 0, 0, 0.2);
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            padding: 15px 30px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px;
+        }
+        button:hover {
+            background: #45a049;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎓 Eduly - Connection Test</h1>
+        <p>This page tests the connection to your Eduly server.</p>
+        
+        <div id="status" class="status">
+            <h3>Testing server connection...</h3>
+            <p id="statusText">Checking...</p>
+        </div>
+        
+        <div>
+            <button onclick="testConnection('http://127.0.0.1:5000')">Test Port 5000</button>
+            <button onclick="testConnection('http://127.0.0.1:8080')">Test Port 8080</button>
+            <button onclick="testConnection('http://127.0.0.1:3000')">Test Port 3000</button>
+        </div>
+        
+        <div>
+            <button onclick="window.open('http://127.0.0.1:5000', '_blank')">Open Port 5000</button>
+            <button onclick="window.open('http://127.0.0.1:8080', '_blank')">Open Port 8080</button>
+            <button onclick="window.open('http://127.0.0.1:3000', '_blank')">Open Port 3000</button>
+        </div>
+    </div>
+
+    <script>
+        async function testConnection(url) {
+            const statusDiv = document.getElementById('status');
+            const statusText = document.getElementById('statusText');
+            
+            statusDiv.className = 'status';
+            statusText.textContent = `Testing ${url}...`;
+            
+            try {
+                const response = await fetch(url + '/api/health');
+                if (response.ok) {
+                    const data = await response.json();
+                    statusDiv.className = 'status';
+                    statusText.innerHTML = `✅ Success! Server is running at ${url}<br>Status: ${data.status}`;
+                } else {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+            } catch (error) {
+                statusDiv.className = 'error';
+                statusText.innerHTML = `❌ Failed to connect to ${url}<br>Error: ${error.message}`;
+            }
+        }
+        
+        // Auto-test port 5000 on page load
+        window.onload = () => testConnection('http://127.0.0.1:5000');
+    </script>
+</body>
+</html>

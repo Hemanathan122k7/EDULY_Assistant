@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eduly - Your Personal College Admission Assistant</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        .message-animation {
+            animation: slideIn 0.3s ease-out;
+        }
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .typing-indicator {
+            display: inline-flex;
+            gap: 4px;
+            padding: 12px 16px;
+        }
+        .typing-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #6366f1;
+            animation: typing 1.4s infinite;
+        }
+        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes typing {
+            0%, 60%, 100% { opacity: 0.3; transform: scale(0.8); }
+            30% { opacity: 1; transform: scale(1); }
+        }
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .glass-effect {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        .message-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .message-scroll::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        .message-scroll::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 10px;
+        }
+        .message-scroll::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+    </style>
+</head>
+<body class="min-h-screen gradient-bg">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useCallback } = React;
+
+        // Sample questions for quick access
+        const sampleQuestions = [
+            "I scored 85% in 12th PCM. Suggest engineering colleges in India",
+            "What are the top CS colleges in Bangalore under 10 lakhs per year?",
+            "How do I prepare for JEE Main? Give me a study plan",
+            "Compare IIT vs NIT vs IIIT for computer science",
+            "I want to study abroad. What exams should I take?",
+            "Best colleges for MBBS with NEET score of 550",
+            "Scholarship opportunities for engineering students",
+            "Career prospects after B.Tech in AI and ML"
+        ];
+
+        function App() {
+            const [apiKey, setApiKey] = useState('');
+            const [keySet, setKeySet] = useState(false);
+            const [messages, setMessages] = useState([]);
+            const [input, setInput] = useState('');
+            const [loading, setLoading] = useState(false);
+            const [error, setError] = useState('');
+            const [questionsCount, setQuestionsCount] = useState(0);
+            const [profileCompleteness, setProfileCompleteness] = useState(0);
+            const [showSamples, setShowSamples] = useState(true);
+            const messagesEndRef = useRef(null);
+            const inputRef = useRef(null);
+
+            useEffect(() => {
+                scrollToBottom();
+            }, [messages]);
+
+            useEffect(() => {
+                // Check if API key exists in environment
+                checkExistingKey();
+            }, []);
+
+            const scrollToBottom = () => {
+                messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+            };
+
+            const checkExistingKey = async () => {
+                try {
+                    const response = await fetch('/api/health');
+                    if (response.ok) {
+                        // Try to make a simple test request to check if API key is working
+                        const testResponse = await fetch('/api/history');
+                        if (testResponse.ok) {
+                            // API key is configured, check if we have conversation history
+                            const data = await testResponse.json();
+                            setKeySet(true);
+                            setQuestionsCount(data.questions_count || 0);
+
+                            if (data.history && data.history.length > 0) {
+                                const formattedMessages = data.history.map(msg => ({
+                                    role: msg.role === 'user' ? 'user' : 'assistant',
+                                    content: msg.content,
+                                    timestamp: msg.timestamp
+                                }));
+                                setMessages(formattedMessages);
+                                setProfileCompleteness(data.profile_completeness || 0);
+                            } else {
+                                // No history, add welcome message
+                                setMessages([{
+                                    role: 'assistant',
+                                    content: "Hello! I'm Eduly, your personal college admission assistant. I can help you with:\n\n• Finding the right colleges based on your scores and preferences\n• Understanding admission requirements and processes\n• Exploring scholarship opportunities\n• Planning your career path\n• Preparing for entrance exams\n\nPlease tell me about your academic background, preferred field of study, and any specific requirements you have.",
+                                    timestamp: new Date().toISOString()
+                                }]);
+                            }
+                        }
+                    }
+                } catch (err) {
+                    console.log('Server check failed:', err);
+                    // If server check fails, still show the API key input form
+                }
+            };
+
+            const loadHistory = async () => {
+                try {
+                    const response = await fetch('/api/history');
+                    const data = await response.json();
+                    if (data.history && data.history.length > 0) {
+                        const formattedMessages = data.history.map(msg => ({
+                            role: msg.role === 'user' ? 'user' : 'assistant',
+                            content: msg.content,
+                            timestamp: msg.timestamp
+                        }));
+                        setMessages(formattedMessages);
+                        setQuestionsCount(data.questions_count || 0);
+                        setProfileCompleteness(data.profile_completeness || 0);
+                    }
+                } catch (err) {
+                    console.error('Failed to load history:', err);
+                }
+            };
+
+            const saveApiKey = async () => {
+                if (!apiKey.trim()) {
+                    setError('Please enter your OpenRouter API key');
+                    return;
+                }
+
+                setLoading(true);
+                setError('');
+
+                try {
+                    const response = await fetch('/api/set_key', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ openrouter_key: apiKey })
+                    });
+
+                    const data = await response.json();
+
+                    if (response.ok) {
+                        setKeySet(true);
+                        setError('');
+                        // Add welcome message
+                        setMessages([{
+                            role: 'assistant',
+                            content: "Hello! I'm Eduly, your personal college admission assistant. I can help you with:\n\n• Finding the right colleges based on your scores and preferences\n• Understanding admission requirements and processes\n• Exploring scholarship opportunities\n• Planning your career path\n• Preparing for entrance exams\n\nPlease tell me about your academic background, preferred field of study, and any specific requirements you have.",
+                            timestamp: new Date().toISOString()
+                        }]);
+                    } else {
+                        setError(data.error || 'Failed to set API key');
+                    }
+                } catch (err) {
+                    setError('Connection error. Please check your server.');
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const sendMessage = async () => {
+                if (!input.trim() || loading) return;
+
+                const userMessage = input.trim();
+                setInput('');
+                setLoading(true);
+                setError('');
+                setShowSamples(false);
+
+                // Add user message immediately
+                setMessages(prev => [...prev, {
+                    role: 'user',
+                    content: userMessage,
+                    timestamp: new Date().toISOString()
+                }]);
+
+                // Add typing indicator
+                setMessages(prev => [...prev, {
+                    role: 'typing',
+                    content: '',
+                    timestamp: new Date().toISOString()
+                }]);
+
+                try {
+                    const response = await fetch('/api/chat', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            message: userMessage,
+                            model: 'x-ai/grok-4-fast:free'
+                        })
+                    });
+
+                    const data = await response.json();
+
+                    // Remove typing indicator
+                    setMessages(prev => prev.filter(msg => msg.role !== 'typing'));
+
+                    if (response.ok) {
+                        setMessages(prev => [...prev, {
+                            role: 'assistant',
+                            content: data.response,
+                            timestamp: new Date().toISOString()
+                        }]);
+                        setQuestionsCount(data.questions_count || 0);
+                        setProfileCompleteness(data.profile_completeness || 0);
+                    } else {
+                        setError(data.error || data.message || 'Failed to get response');
+                        // Remove the user message if request failed
+                        setMessages(prev => prev.slice(0, -1));
+                    }
+                } catch (err) {
+                    setMessages(prev => prev.filter(msg => msg.role !== 'typing'));
+                    setError('Connection error. Please check if the server is running.');
+                    // Remove the user message if request failed
+                    setMessages(prev => prev.slice(0, -1));
+                } finally {
+                    setLoading(false);
+                    inputRef.current?.focus();
+                }
+            };
+
+            const handleKeyPress = (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                }
+            };
+
+            const useSampleQuestion = (question) => {
+                setInput(question);
+                setShowSamples(false);
+                inputRef.current?.focus();
+            };
+
+            const resetConversation = async () => {
+                if (confirm('Are you sure you want to reset the conversation?')) {
+                    try {
+                        await fetch('/api/reset', { method: 'POST' });
+                        setMessages([{
+                            role: 'assistant',
+                            content: "Conversation reset. How can I help you with your college selection today?",
+                            timestamp: new Date().toISOString()
+                        }]);
+                        setQuestionsCount(0);
+                        setProfileCompleteness(0);
+                        setShowSamples(true);
+                    } catch (err) {
+                        setError('Failed to reset conversation');
+                    }
+                }
+            };
+
+            const exportChat = async () => {
+                try {
+                    const response = await fetch('/api/export');
+                    const data = await response.json();
+
+                    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `eduly-chat-${new Date().toISOString().split('T')[0]}.json`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                } catch (err) {
+                    setError('Failed to export conversation');
+                }
+            };
+
+            const formatMessage = (content) => {
+                // Convert markdown-like formatting to HTML
+                return content
+                    .split('\n')
+                    .map(line => {
+                        // Bold text
+                        line = line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+                        // Bullet points
+                        if (line.startsWith('•') || line.startsWith('-')) {
+                            return `<li class="ml-4">${line.substring(1).trim()}</li>`;
+                        }
+                        // Numbered lists
+                        if (/^\d+\./.test(line)) {
+                            return `<li class="ml-4">${line}</li>`;
+                        }
+                        return line;
+                    })
+                    .join('<br/>');
+            };
+
+            if (!keySet) {
+                return (
+                    <div className="min-h-screen flex items-center justify-center p-4">
+                        <div className="glass-effect rounded-2xl shadow-2xl p-8 max-w-md w-full">
+                            <div className="text-center mb-6">
+                                <h1 className="text-3xl font-bold text-gray-800 mb-2">
+                                    🎓 Eduly
+                                </h1>
+                                <p className="text-gray-600">
+                                    Your Personal College Admission Assistant
+                                </p>
+                            </div>
+
+                            <div className="space-y-4">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        OpenRouter API Key
+                                    </label>
+                                    <input
+                                        type="password"
+                                        value={apiKey}
+                                        onChange={(e) => setApiKey(e.target.value)}
+                                        placeholder="sk-or-v1-..."
+                                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                        disabled={loading}
+                                    />
+                                    <p className="text-xs text-gray-500 mt-1">
+                                        Get your key from <a href="https://openrouter.ai" target="_blank" className="text-indigo-600 hover:underline">OpenRouter.ai</a>
+                                    </p>
+                                </div>
+
+                                {error && (
+                                    <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-lg text-sm">
+                                        {error}
+                                    </div>
+                                )}
+
+                                <button
+                                    onClick={saveApiKey}
+                                    disabled={loading || !apiKey}
+                                    className="w-full bg-indigo-600 text-white py-2 px-4 rounded-lg hover:bg-indigo-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition duration-200"
+                                >
+                                    {loading ? 'Connecting...' : 'Start Chat'}
+                                </button>
+                            </div>
+
+                            <div className="mt-6 text-center text-xs text-gray-500">
+                                Your API key is stored securely in the session only
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="min-h-screen flex flex-col p-4 max-w-6xl mx-auto">
+                    {/* Header */}
+                    <div className="glass-effect rounded-t-2xl p-4 mb-0">
+                        <div className="flex justify-between items-center">
+                            <div className="flex items-center space-x-3">
+                                <span className="text-2xl">🎓</span>
+                                <div>
+                                    <h1 className="text-xl font-bold text-gray-800">Eduly</h1>
+                                    <p className="text-sm text-gray-600">Questions: {questionsCount}/50+ | Profile: {profileCompleteness}%</p>
+                                </div>
+                            </div>
+                            <div className="flex space-x-2">
+                                <button
+                                    onClick={exportChat}
+                                    className="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition"
+                                    disabled={messages.length === 0}
+                                >
+                                    📥 Export
+                                </button>
+                                <button
+                                    onClick={resetConversation}
+                                    className="px-3 py-1 text-sm bg-red-100 text-red-700 rounded-lg hover:bg-red-200 transition"
+                                >
+                                    🔄 Reset
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Messages Area */}
+                    <div className="glass-effect flex-1 p-4 rounded-b-2xl">
+                        <div className="h-[500px] overflow-y-auto message-scroll pr-2">
+                            {messages.length === 0 && showSamples && (
+                                <div className="text-center py-8">
+                                    <h2 className="text-lg font-semibold text-gray-700 mb-4">
+                                        Try asking me about:
+                                    </h2>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-w-2xl mx-auto">
+                                        {sampleQuestions.map((q, i) => (
+                                            <button
+                                                key={i}
+                                                onClick={() => useSampleQuestion(q)}
+                                                className="text-left p-3 bg-white rounded-lg border border-gray-200 hover:border-indigo-400 hover:bg-indigo-50 transition text-sm"
+                                            >
+                                                {q}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {messages.map((msg, index) => (
+                                <div key={index} className={`mb-4 flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} message-animation`}>
+                                    {msg.role === 'typing' ? (
+                                        <div className="typing-indicator bg-gray-100 rounded-lg">
+                                            <span className="typing-dot"></span>
+                                            <span className="typing-dot"></span>
+                                            <span className="typing-dot"></span>
+                                        </div>
+                                    ) : (
+                                        <div className={`max-w-[80%] p-4 rounded-lg ${
+                                            msg.role === 'user'
+                                                ? 'bg-indigo-600 text-white'
+                                                : 'bg-white border border-gray-200'
+                                        }`}>
+                                            <div
+                                                dangerouslySetInnerHTML={{ __html: formatMessage(msg.content) }}
+                                                className={msg.role === 'user' ? 'text-white' : 'text-gray-800'}
+                                            />
+                                            {msg.timestamp && (
+                                                <div className={`text-xs mt-2 ${msg.role === 'user' ? 'text-indigo-200' : 'text-gray-500'}`}>
+                                                    {new Date(msg.timestamp).toLocaleTimeString()}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                            <div ref={messagesEndRef} />
+                        </div>
+
+                        {/* Error Message */}
+                        {error && (
+                            <div className="mt-2 bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-lg text-sm">
+                                {error}
+                            </div>
+                        )}
+
+                        {/* Input Area */}
+                        <div className="mt-4 flex space-x-2">
+                            <textarea
+                                ref={inputRef}
+                                value={input}
+                                onChange={(e) => setInput(e.target.value)}
+                                onKeyPress={handleKeyPress}
+                                placeholder="Ask about colleges, courses, entrance exams, scholarships..."
+                                className="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-none"
+                                rows="2"
+                                disabled={loading}
+                            />
+                            <button
+                                onClick={sendMessage}
+                                disabled={loading || !input.trim()}
+                                className="px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition duration-200"
+                            >
+                                {loading ? '⏳' : '📤'} Send
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
